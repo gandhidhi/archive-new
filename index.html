@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#171917">
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css">
   <title>アーカイブサイト</title>
   <style>
     :root {
@@ -17,6 +18,7 @@
     }
     * { box-sizing: border-box; }
     html { background: var(--paper); }
+    [hidden] { display: none !important; }
     body {
       margin: 0;
       color: var(--ink);
@@ -45,10 +47,21 @@
     main { padding: clamp(28px, 4vw, 52px) 0 80px; }
     .collection-head {
       display: flex;
-      align-items: baseline;
+      align-items: center;
       justify-content: space-between;
       gap: 16px;
       margin-bottom: 23px;
+    }
+    .head-tools { display: flex; align-items: center; gap: 18px; }
+    .sort-control { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11px; }
+    .sort-control select {
+      padding: 7px 28px 7px 10px;
+      border: 1px solid var(--line);
+      border-radius: 2px;
+      color: var(--ink);
+      background: var(--paper);
+      font: inherit;
+      cursor: pointer;
     }
     .collection-head h2 {
       margin: 0;
@@ -57,8 +70,93 @@
       font-weight: 400;
       letter-spacing: .08em;
     }
-    .count { color: var(--muted); font-size: 11px; letter-spacing: .12em; }
-    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(28px, 5vw, 64px) clamp(18px, 3vw, 40px); }
+    .count { color: var(--muted); font-size: 11px; letter-spacing: .08em; white-space: nowrap; }
+    .search-area { display: flex; align-items: center; gap: 10px; margin: 0 0 16px; }
+    .search-label { flex: 0 0 auto; color: var(--muted); font-size: 11px; letter-spacing: .06em; }
+    .search-input {
+      flex: 1 1 auto; min-width: 0; padding: 11px 13px; border: 1px solid var(--line); border-radius: 2px;
+      color: var(--ink); background: #20221f; font: inherit; font-size: 13px;
+    }
+    .search-input::placeholder { color: #777971; }
+    .search-input:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+    .search-clear { padding: 9px 12px; border: 1px solid var(--line); border-radius: 2px; color: var(--muted); background: transparent; font: inherit; font-size: 11px; cursor: pointer; }
+    .search-clear:hover { border-color: var(--ink); color: var(--ink); }
+    .search-hit { padding: 0 .08em; color: #171917; background: #e8c76a; }
+    .search-context { margin: 8px 0 0; color: var(--muted); font-size: 11px; line-height: 1.65; overflow-wrap: anywhere; }
+    .no-result-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 11px; color: var(--muted); font-size: 11px; }
+    .no-result-tag { padding: 4px 7px; border: 1px solid var(--line); border-radius: 2px; }
+    .map-empty-state { margin: 0 0 12px; }
+    .filters { margin: 0 0 24px; padding: 15px 0 17px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    .filter-row { display: flex; align-items: flex-start; gap: 14px; }
+    .filter-row + .filter-row { margin-top: 12px; }
+    .filter-label { flex: 0 0 48px; padding-top: 7px; color: var(--muted); font-size: 11px; letter-spacing: .06em; }
+    .filter-buttons { display: flex; flex-wrap: wrap; gap: 7px; }
+    .filter-button {
+      padding: 6px 10px; border: 1px solid var(--line); border-radius: 2px;
+      color: var(--muted); background: transparent; font: inherit; font-size: 11px; cursor: pointer;
+    }
+    .filter-button[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); background: #292c28; }
+    .filter-button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+    .empty-results { grid-column: 1 / -1; padding: 30px 0; color: var(--muted); font-size: 13px; }
+    .view-tabs { display: flex; gap: 7px; margin-bottom: 24px; border-bottom: 1px solid var(--line); }
+    .view-tab {
+      padding: 9px 15px 11px;
+      border: 0;
+      border-bottom: 2px solid transparent;
+      color: var(--muted);
+      background: transparent;
+      font: inherit;
+      font-size: 12px;
+      letter-spacing: .06em;
+      cursor: pointer;
+    }
+    .view-tab[aria-selected="true"] { border-bottom-color: var(--ink); color: var(--ink); }
+    .view-tab:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+    .timeline { width: min(900px, 100%); }
+    .timeline-group { margin: 0 0 34px; }
+    .timeline-year { margin: 0 0 15px; font-family: var(--serif); font-size: 22px; font-weight: 400; letter-spacing: .06em; }
+    .timeline-list { margin: 0 0 0 8px; padding: 0 0 0 28px; border-left: 1px solid var(--line); list-style: none; }
+    .timeline-entry { position: relative; padding: 0 0 23px; }
+    .timeline-entry:last-child { padding-bottom: 5px; }
+    .timeline-entry::before { position: absolute; top: 5px; left: -33px; width: 9px; height: 9px; border: 1px solid var(--ink); border-radius: 50%; background: var(--paper); content: ""; }
+    .timeline-date { display: block; margin-bottom: 8px; color: var(--muted); font-size: 11px; letter-spacing: .08em; }
+    .timeline-card { display: flex; align-items: center; gap: 16px; }
+    .timeline-photo { flex: 0 0 76px; width: 76px; height: 118px; padding: 0; overflow: hidden; border: 1px solid var(--line); background: #20221f; cursor: zoom-in; }
+    .timeline-photo img { display: block; width: 100%; height: 100%; object-fit: contain; }
+    .timeline-name { margin: 0 0 5px; font-family: var(--serif); font-size: 14px; font-weight: 400; }
+    .timeline-classification { margin: 0; color: var(--muted); font-size: 11px; }
+    .timeline-photo:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+    .map-panel { width: 100%; }
+    .map-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 12px; }
+    .map-toolbar button, .map-toolbar label {
+      display: inline-flex; align-items: center; min-height: 36px; padding: 8px 12px;
+      border: 1px solid var(--line); border-radius: 2px; color: var(--ink); background: #20221f;
+      font: inherit; font-size: 12px; cursor: pointer;
+    }
+    .map-toolbar button:disabled { opacity: .45; cursor: not-allowed; }
+    #memo-file { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); clip-path: inset(50%); white-space: nowrap; }
+    .map-status, .map-help { margin: 8px 0; color: var(--muted); font-size: 12px; line-height: 1.7; }
+    #map { width: 100%; height: min(62vh, 560px); min-height: 340px; border: 1px solid var(--line); background: #deded8; }
+    #map.picking, #map.picking .maplibregl-canvas { cursor: crosshair; }
+    .map-pin-wrap { display: flex; width: 24px; height: 32px; align-items: flex-start; justify-content: center; cursor: pointer; }
+    .map-pin { position: relative; display: block; width: 23px; height: 23px; border: 2px solid #fff; border-radius: 50% 50% 50% 0; background: var(--pin-color); box-shadow: 0 1px 5px rgb(0 0 0 / 45%); transform: rotate(-45deg); }
+    .map-pin::after { position: absolute; top: 5px; left: 5px; width: 9px; height: 9px; border-radius: 50%; background: #fff; content: ""; }
+    .map-legend { display: flex; flex-wrap: wrap; gap: 14px 22px; margin: 14px 0 24px; padding: 0; list-style: none; }
+    .map-legend li { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; }
+    .legend-dot { width: 11px; height: 11px; border-radius: 50%; box-shadow: 0 0 0 1px rgb(255 255 255 / 60%); }
+    .no-location-title { margin: 28px 0 10px; font-family: var(--serif); font-size: 17px; font-weight: 400; }
+    .no-location-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 22px; margin: 0; padding: 0; list-style: none; }
+    .no-location-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--line); }
+    .no-location-name { margin: 0 0 4px; font-family: var(--serif); font-size: 13px; font-weight: 400; }
+    .no-location-meta { margin: 0; color: var(--muted); font-size: 11px; }
+    .pick-location { flex: 0 0 auto; padding: 7px 9px; border: 1px solid var(--line); border-radius: 2px; color: var(--ink); background: transparent; font: inherit; font-size: 11px; cursor: pointer; }
+    .pick-location:hover, .map-toolbar button:hover, .map-toolbar label:hover { border-color: var(--ink); }
+    .map-attribution-note { margin: 8px 0 24px; color: var(--muted); font-size: 10px; }
+    .map-popup { min-width: 170px; text-align: center; }
+    .map-popup img { display: block; width: auto; height: 100px; max-width: 130px; margin: 0 auto 8px; object-fit: contain; }
+    .map-popup strong { display: block; margin-bottom: 8px; font-weight: 500; }
+    .map-popup button { padding: 5px 8px; border: 1px solid #aaa; border-radius: 2px; background: white; cursor: pointer; }
+    .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(28px, 5vw, 64px) clamp(18px, 3vw, 40px); }
     .item { min-width: 0; }
     .photo-button {
       display: block;
@@ -74,23 +172,43 @@
       display: block;
       width: 100%;
       height: auto;
-      aspect-ratio: 1200 / 713;
-      object-fit: cover;
+      aspect-ratio: auto;
+      object-fit: contain;
       transition: transform 500ms cubic-bezier(.2,.7,.2,1);
     }
     .photo-button:hover img, .photo-button:focus-visible img { transform: scale(1.018); }
     .photo-button:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
-    .caption { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-top: 13px; }
-    .name { margin: 0; font-family: var(--serif); font-size: 15px; letter-spacing: .06em; }
-    .words { margin: 0; color: var(--muted); font-size: 12px; letter-spacing: .04em; }
+    .caption { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-top: 11px; }
+    .name { margin: 0; font-family: var(--serif); font-size: 13px; font-weight: 400; letter-spacing: .04em; }
+    .words { margin: 0; color: var(--muted); font-size: 11px; letter-spacing: .04em; }
     footer { border-top: 1px solid var(--line); padding: 18px 0 28px; color: var(--muted); font-size: 10px; letter-spacing: .12em; }
-    dialog { width: min(94vw, 1200px); max-width: none; max-height: 92vh; padding: 0; border: 0; background: transparent; }
-    dialog::backdrop { background: rgb(24 25 22 / 88%); }
-    dialog img { display: block; width: 100%; max-height: 84vh; object-fit: contain; }
-    dialog form { position: absolute; top: 12px; right: 12px; }
+    dialog {
+      position: relative;
+      width: min(94vw, 1040px);
+      max-width: none;
+      max-height: 92vh;
+      padding: 0;
+      overflow: auto;
+      border: 1px solid var(--line);
+      color: var(--ink);
+      background: #20221f;
+    }
+    dialog::backdrop { background: rgb(10 11 10 / 88%); }
+    .viewer-header { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 16px 20px; border-bottom: 1px solid var(--line); }
+    .viewer-title { margin: 0; font-family: var(--serif); font-size: 17px; font-weight: 400; letter-spacing: .06em; }
+    dialog form { margin: 0; }
     .close {
-      width: 40px; height: 40px; border: 1px solid rgb(255 255 255 / 55%); border-radius: 50%;
-      color: white; background: rgb(0 0 0 / 35%); font-size: 22px; cursor: pointer;
+      width: 36px; height: 36px; border: 1px solid var(--line); border-radius: 50%;
+      color: var(--ink); background: transparent; font-size: 21px; cursor: pointer;
+    }
+    .viewer-content { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(250px, .8fr); align-items: start; gap: 24px; padding: 22px; }
+    dialog img { display: block; width: 100%; max-height: 72vh; object-fit: contain; background: #151614; }
+    .viewer-fields { display: grid; grid-template-columns: 1fr; margin: 0; }
+    .viewer-fields div { display: grid; grid-template-columns: 5em 1fr; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--line); }
+    .viewer-fields dt { color: var(--muted); font-size: 12px; }
+    .viewer-fields dd { margin: 0; font-size: 13px; line-height: 1.7; overflow-wrap: anywhere; }
+    @media (max-width: 900px) {
+      .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     @media (max-width: 640px) {
       .page { padding-inline: 18px; }
@@ -98,8 +216,16 @@
       .rule { margin-top: 23px; }
       main { padding-top: 26px; }
       .grid { grid-template-columns: 1fr; gap: 31px; }
-      .photo-button img { aspect-ratio: 1200 / 713; }
       .caption { padding-top: 10px; }
+      .head-tools { gap: 10px; }
+      .sort-control { gap: 5px; }
+      .sort-control select { padding-inline: 7px 22px; }
+      .viewer-content { grid-template-columns: 1fr; gap: 16px; padding: 16px; }
+      dialog img { max-height: 56vh; }
+      .viewer-fields div { grid-template-columns: 4.5em 1fr; }
+      #map { height: 54vh; min-height: 300px; }
+      .no-location-list { grid-template-columns: 1fr; }
+      .map-toolbar { gap: 7px; }
     }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; } }
   </style>
@@ -114,48 +240,586 @@
     <main>
       <div class="collection-head">
         <h2>写真</h2>
-        <span class="count" id="count"></span>
+        <div class="head-tools">
+          <span class="count" id="count"></span>
+          <label class="sort-control" id="sort-control" for="sort-order">並び順
+            <select id="sort-order">
+              <option value="when">いつの順</option>
+              <option value="name">名前順</option>
+              <option value="classification">分類順</option>
+            </select>
+          </label>
+        </div>
       </div>
-      <section class="grid" id="gallery" aria-label="写真一覧"></section>
+      <div class="search-area">
+        <label class="search-label" for="keyword-search">キーワード</label>
+        <input class="search-input" id="keyword-search" type="search" aria-label="名前・メモ・どこで・タグ・分類から検索" placeholder="名前・メモ・どこで・タグ・分類から検索" autocomplete="off">
+        <button class="search-clear" id="search-clear" type="button">クリア</button>
+      </div>
+      <section class="filters" aria-label="資料の絞り込み">
+        <div class="filter-row">
+          <span class="filter-label">分類</span>
+          <div class="filter-buttons" id="classification-filters"></div>
+        </div>
+        <div class="filter-row">
+          <span class="filter-label">タグ</span>
+          <div class="filter-buttons" id="tag-filters"></div>
+        </div>
+      </section>
+      <div class="view-tabs" role="tablist" aria-label="資料の表示方法">
+        <button class="view-tab" id="grid-tab" type="button" role="tab" aria-selected="true" aria-controls="gallery">グリッド</button>
+        <button class="view-tab" id="timeline-tab" type="button" role="tab" aria-selected="false" aria-controls="timeline">時系列</button>
+        <button class="view-tab" id="map-tab" type="button" role="tab" aria-selected="false" aria-controls="map-panel">地図</button>
+      </div>
+      <section class="grid" id="gallery" role="tabpanel" aria-labelledby="grid-tab" aria-label="写真一覧"></section>
+      <section class="timeline" id="timeline" role="tabpanel" aria-labelledby="timeline-tab" aria-label="時系列一覧" hidden></section>
+      <section class="map-panel" id="map-panel" role="tabpanel" aria-labelledby="map-tab" aria-label="地図一覧" hidden>
+        <div class="map-toolbar">
+          <label for="memo-file">memo.mdを読み込む</label>
+          <input id="memo-file" type="file" accept=".md,text/markdown,text/plain">
+          <button id="save-memo" type="button" disabled>memo.mdをダウンロード</button>
+        </div>
+        <p class="map-status" id="map-status" aria-live="polite">ページを開くと、memo.mdを読み込みます。</p>
+        <p class="map-help">場所なしの資料で「地図で指定」を押し、地図をクリックして位置を登録します。座標は十進度（緯度, 経度）で扱います。最後に更新したmemo.mdをダウンロードし、元のファイルと置き換えてください。表記例：35.681236, 139.767125</p>
+        <div id="map-empty-state" class="map-empty-state" hidden></div>
+        <div id="map" aria-label="OpenFreeMap Brightの地図"></div>
+        <ul class="map-legend" id="map-legend" aria-label="分類別ピンの凡例"></ul>
+        <h3 class="no-location-title">場所なし</h3>
+        <ul class="no-location-list" id="no-location-list"></ul>
+        <p class="map-attribution-note">地図：<a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></p>
+      </section>
+      <section id="classification" aria-labelledby="classification-title">
+        <h2 id="classification-title">分類について</h2>
+        <ul id="classification-list"></ul>
+      </section>
     </main>
     <footer>アーカイブサイト</footer>
   </div>
-  <dialog id="viewer" aria-label="写真を拡大表示">
-    <img id="viewer-image" alt="">
-    <form method="dialog"><button class="close" aria-label="閉じる">×</button></form>
+  <dialog id="viewer" aria-label="資料の詳細">
+    <div class="viewer-header">
+      <h2 class="viewer-title" id="viewer-title"></h2>
+      <form method="dialog"><button class="close" aria-label="閉じる">×</button></form>
+    </div>
+    <div class="viewer-content">
+      <img id="viewer-image" alt="">
+      <dl class="viewer-fields" id="viewer-fields"></dl>
+    </div>
   </dialog>
+  <script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
   <script>
-    const photos = ["01.jpg", "02.jpg", "03.jpg", "04.jpg", "05.jpg"];
+    const categoryColors = {
+      "ジャーナリング": "#367a68",
+      "金融": "#bd6b32",
+      "エージェント": "#7253a4"
+    };
+    let classifications = [
+      { name: "ジャーナリング", description: "活動を記録し振り返るためのアプリ" },
+      { name: "金融", description: "資産を管理するためのアプリ" },
+      { name: "エージェント", description: "家事を外注するためのアプリ" }
+    ];
+    let records = [
+      { heading: "01.jpg", image: "01.jpg", name: "muute", when: "2022年1月", where: "iPhone", classification: "ジャーナリング", tags: "淡いピンク、コーラル、クリーム、白、紺", memo: "ホーム画面", lat: null, lon: null },
+      { heading: "02.jpeg", image: "02.jpg", name: "みんなの銀行", when: "2023年4月", where: "iPhone", classification: "金融", tags: "白、黒", memo: "ホーム画面", lat: null, lon: null },
+      { heading: "03.jpeg", image: "03.jpg", name: "yohana", when: "2020年8月", where: "iPhone", classification: "エージェント", tags: "白、黒、グレー", memo: "オンボーディング画面", lat: null, lon: null },
+      { heading: "04.jpeg", image: "04.jpg", name: "yohana", when: "2020年8月", where: "iPhone", classification: "エージェント", tags: "ピンク、黒", memo: "オンボーディング画面", lat: null, lon: null },
+      { heading: "05.jpeg", image: "05.jpg", name: "yohana", when: "2020年8月", where: "iPhone", classification: "エージェント", tags: "淡い青紫、黒", memo: "オンボーディング画面", lat: null, lon: null },
+      { heading: "06.jpeg", image: "06.jpg", name: "yohana", when: "2020年8月", where: "iPhone", classification: "エージェント", tags: "淡い緑、黒", memo: "オンボーディング画面", lat: null, lon: null },
+      { heading: "07.jpeg", image: "07.jpg", name: "yohana", when: "2020年8月", where: "iPhone", classification: "エージェント", tags: "ピンク、白、黒", memo: "オンボーディング画面", lat: null, lon: null }
+    ];
+    let memoSource = "";
+    const coordinateStorageKey = "archive-site-coordinates-v1";
+    let map = null;
+    const mapMarkers = [];
+    let pickingRecordIndex = null;
+
     const gallery = document.querySelector("#gallery");
+    const timeline = document.querySelector("#timeline");
+    const mapPanel = document.querySelector("#map-panel");
+    const gridTab = document.querySelector("#grid-tab");
+    const timelineTab = document.querySelector("#timeline-tab");
+    const mapTab = document.querySelector("#map-tab");
+    const sortControl = document.querySelector("#sort-control");
     const viewer = document.querySelector("#viewer");
     const viewerImage = document.querySelector("#viewer-image");
+    const viewerTitle = document.querySelector("#viewer-title");
+    const viewerFields = document.querySelector("#viewer-fields");
+    const sortOrder = document.querySelector("#sort-order");
+    const memoFile = document.querySelector("#memo-file");
+    const saveMemoButton = document.querySelector("#save-memo");
+    const mapStatus = document.querySelector("#map-status");
+    const mapElement = document.querySelector("#map");
+    const collator = new Intl.Collator("ja", { numeric: true, sensitivity: "base" });
+    const classificationFilters = document.querySelector("#classification-filters");
+    const tagFilters = document.querySelector("#tag-filters");
+    let selectedClassification = "すべて";
+    const selectedTags = new Set();
+    const searchInput = document.querySelector("#keyword-search");
+    const searchClear = document.querySelector("#search-clear");
+    const mapEmptyState = document.querySelector("#map-empty-state");
+    let normalizedQuery = "";
+    const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[char]);
 
-    document.querySelector("#count").textContent = String(photos.length).padStart(2, "0");
-    gallery.innerHTML = photos.map((file, index) => {
-      const name = file.replace(/\.jpg$/i, "");
-      return `
-        <article class="item">
-          <button class="photo-button" type="button" data-src="images/${file}" data-name="${name}" aria-label="${name} の写真を拡大">
-            <img src="images/${file}" alt="${name}" loading="${index < 2 ? "eager" : "lazy"}" width="1200" height="713">
-          </button>
-          <div class="caption">
-            <h3 class="name">${name}</h3>
-            <p class="words">（ここに言葉）</p>
-          </div>
-        </article>`;
-    }).join("");
+    function readSavedCoordinates() {
+      try { return JSON.parse(localStorage.getItem(coordinateStorageKey) || "{}"); }
+      catch { return {}; }
+    }
+    function restoreSavedCoordinates() {
+      const saved = readSavedCoordinates();
+      records = records.map((record) => {
+        if (record.lat !== null && record.lon !== null) return record;
+        const point = saved[record.heading];
+        if (!point) return record;
+        const coordinate = parseCoordinate(`${point.lat}, ${point.lon}`);
+        return coordinate.lat === null ? record : { ...record, ...coordinate };
+      });
+    }
+    function persistCoordinates() {
+      const saved = Object.fromEntries(records
+        .filter((record) => record.lat !== null && record.lon !== null)
+        .map((record) => [record.heading, { lat: record.lat, lon: record.lon }]));
+      try { localStorage.setItem(coordinateStorageKey, JSON.stringify(saved)); }
+      catch { /* The export button still saves coordinates when browser storage is unavailable. */ }
+    }
+    function parseCoordinate(value) {
+      const match = String(value || "").match(/(-?\d+(?:\.\d+)?)\s*[,、]\s*(-?\d+(?:\.\d+)?)/);
+      if (!match) return { lat: null, lon: null };
+      const lat = Number(match[1]);
+      const lon = Number(match[2]);
+      return Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180
+        ? { lat, lon }
+        : { lat: null, lon: null };
+    }
+    function imageForHeading(heading) {
+      return heading.replace(/\.(?:jpe?g)$/i, ".jpg");
+    }
+    function parseMemo(text) {
+      const categoryBlock = text.split(/^##\s+分類\s*$/m)[1]?.split(/^##\s+写真の記録\s*$/m)[0] || "";
+      const parsedCategories = [...categoryBlock.matchAll(/^-\s+\*\*分類名\*\*：\s*(.+)\r?\n\s+-\s+どういうものか：\s*(.+)$/gm)]
+        .map((match) => ({ name: match[1].trim(), description: match[2].trim() }));
+      const photoBlock = text.split(/^##\s+写真の記録\s*$/m)[1] || "";
+      const sections = photoBlock.split(/(?=^###\s+)/m).filter((block) => /^###\s+/m.test(block));
+      const parsedRecords = sections.map((block) => {
+        const heading = block.match(/^###\s+(.+)$/m)?.[1].trim();
+        const fields = {};
+        for (const line of block.split(/\r?\n/)) {
+          const field = line.match(/^\s*-\s+\*\*([^*]+)\*\*：\s*(.*)$/);
+          if (field) fields[field[1].trim()] = field[2].trim();
+        }
+        const coordinate = parseCoordinate(fields["緯度経度"]);
+        return {
+          heading: heading || "",
+          image: imageForHeading(heading || ""),
+          name: fields["名前"] || "",
+          when: fields["いつ"] || "",
+          where: fields["どこで"] || "",
+          classification: fields["分類"] || "",
+          tags: fields["タグ"] || "",
+          memo: fields["メモ"] || "",
+          lat: coordinate.lat,
+          lon: coordinate.lon
+        };
+      }).filter((record) => record.heading);
+      if (!parsedRecords.length) throw new Error("memo.md に写真の記録が見つかりません。");
+      memoSource = text;
+      records = parsedRecords;
+      restoreSavedCoordinates();
+      if (parsedCategories.length) classifications = parsedCategories;
+      saveMemoButton.disabled = false;
+      renderAll();
+    }
 
-    gallery.addEventListener("click", (event) => {
-      const button = event.target.closest(".photo-button");
+    restoreSavedCoordinates();
+    saveMemoButton.disabled = false;
+    function dateValue(value) {
+      if (!value || value === "不明") return null;
+      const match = value.match(/^(\d{4})(?:(?:年(\d{1,2})月?(?:(\d{1,2})日?)?)|[./-](\d{1,2})(?:[./-](\d{1,2}))?)?/);
+      if (match) return new Date(Number(match[1]), Number(match[2] || match[4] || 1) - 1, Number(match[3] || match[5] || 1)).getTime();
+      const parsed = Date.parse(value);
+      return Number.isNaN(parsed) ? null : parsed;
+    }
+    function normalizeSearchText(value) {
+      return String(value ?? "").normalize("NFKC").toLocaleLowerCase("ja")
+        .replace(/[\u30a1-\u30f6]/g, (char) => String.fromCharCode(char.charCodeAt(0) - 0x60));
+    }
+    function tagList(record) {
+      return String(record.tags || "").split(/[、,，]/).map((tag) => tag.trim()).filter(Boolean);
+    }
+    function matchesQuery(record) {
+      if (!normalizedQuery) return true;
+      return [record.name, record.memo, record.where, record.tags, record.classification]
+        .some((value) => normalizeSearchText(value).includes(normalizedQuery));
+    }
+    function filteredRecords() {
+      return records.map((record, index) => ({ record, index })).filter(({ record }) => {
+        const matchesClassification = selectedClassification === "すべて" || record.classification === selectedClassification;
+        const recordTags = tagList(record);
+        return matchesClassification && [...selectedTags].every((tag) => recordTags.includes(tag)) && matchesQuery(record);
+      });
+    }
+    function highlightHtml(value) {
+      const source = String(value ?? "");
+      if (!normalizedQuery) return escapeHtml(source);
+      const segmenter = typeof Intl.Segmenter === "function" ? new Intl.Segmenter("ja", { granularity: "grapheme" }) : null;
+      const parts = segmenter
+        ? Array.from(segmenter.segment(source), (part) => ({ text: part.segment, start: part.index, end: part.index + part.segment.length }))
+        : Array.from(source).reduce((out, text) => {
+            const start = out.length ? out[out.length - 1].end : 0;
+            out.push({ text, start, end: start + text.length });
+            return out;
+          }, []);
+      let normalized = "";
+      const sourceRanges = [];
+      for (const part of parts) {
+        const folded = normalizeSearchText(part.text);
+        normalized += folded;
+        for (let i = 0; i < folded.length; i++) sourceRanges.push({ start: part.start, end: part.end });
+      }
+      const matches = [];
+      let position = 0;
+      while ((position = normalized.indexOf(normalizedQuery, position)) !== -1) {
+        const first = sourceRanges[position];
+        const last = sourceRanges[position + normalizedQuery.length - 1];
+        if (first && last) matches.push([first.start, last.end]);
+        position += Math.max(1, normalizedQuery.length);
+      }
+      if (!matches.length) return escapeHtml(source);
+      const merged = [];
+      for (const [start, end] of matches) {
+        const previous = merged[merged.length - 1];
+        if (previous && start <= previous[1]) previous[1] = Math.max(previous[1], end);
+        else merged.push([start, end]);
+      }
+      let cursor = 0;
+      let html = "";
+      for (const [start, end] of merged) {
+        html += escapeHtml(source.slice(cursor, start)) + `<mark class="search-hit">${escapeHtml(source.slice(start, end))}</mark>`;
+        cursor = end;
+      }
+      return html + escapeHtml(source.slice(cursor));
+    }
+    function matchedContext(record) {
+      if (!normalizedQuery) return "";
+      const hiddenFields = [["どこで", record.where], ["タグ", record.tags], ["メモ", record.memo]]
+        .filter(([, value]) => normalizeSearchText(value).includes(normalizedQuery));
+      return hiddenFields.length
+        ? `<p class="search-context">${hiddenFields.map(([label, value]) => `${label}：${highlightHtml(value)}`).join("　·　")}</p>`
+        : "";
+    }
+    function noResultsMarkup() {
+      const tags = [...new Set(records.flatMap(tagList))].sort(collator.compare);
+      const tagItems = tags.map((tag) => `<span class="no-result-tag">${escapeHtml(tag)}</span>`).join("");
+      return `<div class="empty-results"><div>見つかりませんでした</div><div class="no-result-tags"><span>タグ一覧：</span>${tagItems || "—"}</div></div>`;
+    }
+    function renderFilterControls() {
+      const availableCategories = new Set(classifications.map(({ name }) => name));
+      if (selectedClassification !== "すべて" && !availableCategories.has(selectedClassification)) selectedClassification = "すべて";
+      const availableTags = [...new Set(records.flatMap(tagList))].sort(collator.compare);
+      for (const tag of [...selectedTags]) if (!availableTags.includes(tag)) selectedTags.delete(tag);
+      const categories = ["すべて", ...classifications.map(({ name }) => name)];
+      classificationFilters.innerHTML = categories.map((name) => `
+        <button class="filter-button" type="button" data-classification="${escapeHtml(name)}" aria-pressed="${selectedClassification === name}">${escapeHtml(name)}</button>`).join("");
+      tagFilters.innerHTML = availableTags.map((tag) => `
+        <button class="filter-button" type="button" data-tag="${escapeHtml(tag)}" aria-pressed="${selectedTags.has(tag)}">${escapeHtml(tag)}</button>`).join("");
+    }
+    function updateCount() {
+      const visibleCount = filteredRecords().length;
+      document.querySelector("#count").textContent = `${visibleCount} / ${records.length}件`;
+      mapEmptyState.hidden = visibleCount !== 0;
+      mapEmptyState.innerHTML = visibleCount === 0 ? noResultsMarkup() : "";
+    }
+    function renderGallery() {
+      const ordered = filteredRecords().map(({ record, index }) => ({ ...record, originalIndex: index }));
+      ordered.sort((a, b) => {
+        if (sortOrder.value === "name") return collator.compare(a.name, b.name) || a.originalIndex - b.originalIndex;
+        if (sortOrder.value === "classification") return collator.compare(a.classification, b.classification) || collator.compare(a.name, b.name) || a.originalIndex - b.originalIndex;
+        const aDate = dateValue(a.when);
+        const bDate = dateValue(b.when);
+        if (aDate === null && bDate !== null) return 1;
+        if (aDate !== null && bDate === null) return -1;
+        return (aDate ?? 0) - (bDate ?? 0) || a.originalIndex - b.originalIndex;
+      });
+      gallery.innerHTML = ordered.length ? ordered.map((record, index) => {
+        const name = highlightHtml(record.name);
+        const accessibleName = escapeHtml(record.name);
+        return `
+          <article class="item">
+            <button class="photo-button" type="button" data-index="${record.originalIndex}" aria-label="${accessibleName} の写真と資料詳細を表示">
+              <img src="images/${escapeHtml(record.image)}" alt="${accessibleName}" loading="${index < 2 ? "eager" : "lazy"}">
+            </button>
+            <div class="caption">
+              <h3 class="name">${name}</h3>
+              <p class="words">${highlightHtml(record.classification)}</p>
+            </div>
+            ${matchedContext(record)}
+          </article>`;
+      }).join("") : noResultsMarkup();
+    }
+    function renderTimeline() {
+      const ordered = filteredRecords().map(({ record, index }) => ({ ...record, originalIndex: index, timestamp: dateValue(record.when) }));
+      ordered.sort((a, b) => {
+        if (a.timestamp === null && b.timestamp !== null) return 1;
+        if (a.timestamp !== null && b.timestamp === null) return -1;
+        return (a.timestamp ?? 0) - (b.timestamp ?? 0) || a.originalIndex - b.originalIndex;
+      });
+      const groups = new Map();
+      ordered.forEach((record) => {
+        const year = record.timestamp === null ? "いつか不明" : `${new Date(record.timestamp).getFullYear()}年`;
+        if (!groups.has(year)) groups.set(year, []);
+        groups.get(year).push(record);
+      });
+      timeline.innerHTML = ordered.length ? [...groups.entries()].map(([year, items]) => `
+        <section class="timeline-group" aria-label="${escapeHtml(year)}">
+          <h3 class="timeline-year">${escapeHtml(year)}</h3>
+          <ol class="timeline-list">
+            ${items.map((record) => `
+              <li class="timeline-entry">
+                <span class="timeline-date">${escapeHtml(record.when || "不明")}</span>
+                <div class="timeline-card">
+                  <button class="timeline-photo" type="button" data-index="${record.originalIndex}" aria-label="${escapeHtml(record.name)} の写真と資料詳細を表示">
+                    <img src="images/${escapeHtml(record.image)}" alt="" loading="lazy">
+                  </button>
+                  <div>
+                    <h4 class="timeline-name">${highlightHtml(record.name)}</h4>
+                    <p class="timeline-classification">${highlightHtml(record.classification)}</p>
+                    ${matchedContext(record)}
+                  </div>
+                </div>
+              </li>`).join("")}
+          </ol>
+        </section>`).join("") : noResultsMarkup();
+    }
+    function renderClassificationList() {
+      document.querySelector("#classification-list").innerHTML = classifications
+        .map(({ name, description }) => `<li><strong>${escapeHtml(name)}</strong>：${escapeHtml(description)}</li>`)
+        .join("");
+    }
+    function renderAll() {
+      renderFilterControls();
+      updateCount();
+      renderGallery();
+      renderTimeline();
+      renderClassificationList();
+      renderMapData();
+    }
+    function selectView(view) {
+      const isGrid = view === "grid";
+      const isTimeline = view === "timeline";
+      gridTab.setAttribute("aria-selected", String(isGrid));
+      timelineTab.setAttribute("aria-selected", String(isTimeline));
+      mapTab.setAttribute("aria-selected", String(view === "map"));
+      gallery.hidden = !isGrid;
+      timeline.hidden = !isTimeline;
+      mapPanel.hidden = view !== "map";
+      sortControl.hidden = !isGrid;
+      if (view === "map") {
+        ensureMap();
+        window.setTimeout(() => map?.resize(), 80);
+      }
+    }
+    gridTab.addEventListener("click", () => selectView("grid"));
+    timelineTab.addEventListener("click", () => selectView("timeline"));
+    mapTab.addEventListener("click", () => selectView("map"));
+    sortOrder.addEventListener("change", renderGallery);
+    searchInput.addEventListener("input", () => {
+      normalizedQuery = normalizeSearchText(searchInput.value.trim());
+      renderAll();
+    });
+    searchClear.addEventListener("click", () => {
+      searchInput.value = "";
+      normalizedQuery = "";
+      renderAll();
+      searchInput.focus();
+    });
+    classificationFilters.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-classification]");
       if (!button) return;
-      viewerImage.src = button.dataset.src;
-      viewerImage.alt = button.dataset.name;
+      selectedClassification = button.dataset.classification;
+      renderAll();
+    });
+    tagFilters.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-tag]");
+      if (!button) return;
+      const tag = button.dataset.tag;
+      if (selectedTags.has(tag)) selectedTags.delete(tag);
+      else selectedTags.add(tag);
+      renderAll();
+    });
+
+    function renderMapData() {
+      const legend = document.querySelector("#map-legend");
+      const noLocationList = document.querySelector("#no-location-list");
+      legend.innerHTML = classifications.map(({ name }) => {
+        const color = categoryColors[name] || "#777777";
+        return `<li><span class="legend-dot" style="background:${color}"></span>${escapeHtml(name)}</li>`;
+      }).join("");
+      const visibleRecords = filteredRecords();
+      const unlocated = visibleRecords.filter(({ record }) => record.lat === null || record.lon === null);
+      noLocationList.innerHTML = unlocated.length ? unlocated.map(({ record, index }) => `
+        <li class="no-location-item">
+          <div>
+            <h4 class="no-location-name">${highlightHtml(record.name)}</h4>
+            <p class="no-location-meta">${escapeHtml(record.heading)} · ${highlightHtml(record.classification)}</p>
+            ${matchedContext(record)}
+          </div>
+          <button class="pick-location" type="button" data-pick-index="${index}">地図で指定</button>
+        </li>`).join("") : filteredRecords().length ? "<li>場所なしの資料はありません。</li>" : "";
+      if (!map || !map.loaded()) return;
+      mapMarkers.splice(0).forEach((marker) => marker.remove());
+      visibleRecords.forEach(({ record, index }) => {
+        if (record.lat === null || record.lon === null) return;
+        const color = categoryColors[record.classification] || "#777777";
+        const pin = document.createElement("span");
+        pin.className = "map-pin-wrap";
+        const glyph = document.createElement("span");
+        glyph.className = "map-pin";
+        glyph.style.setProperty("--pin-color", color);
+        pin.append(glyph);
+        const popupContent = `<div class="map-popup"><img src="images/${escapeHtml(record.image)}" alt=""><strong>${highlightHtml(record.name)}</strong><p class="timeline-classification">${highlightHtml(record.classification)}</p>${matchedContext(record)}<button type="button" data-reposition-index="${index}">位置を変更</button></div>`;
+        const popup = new maplibregl.Popup({ offset: 26, closeButton: true }).setHTML(popupContent);
+        const marker = new maplibregl.Marker({ element: pin, anchor: "bottom" })
+          .setLngLat([record.lon, record.lat])
+          .setPopup(popup)
+          .addTo(map);
+        mapMarkers.push(marker);
+      });
+    }
+    renderAll();
+    function ensureMap() {
+      if (map) return;
+      if (!window.maplibregl) {
+        mapStatus.textContent = "MapLibreを読み込めませんでした。通信環境を確認してください。";
+        return;
+      }
+      map = new maplibregl.Map({
+        container: mapElement,
+        style: "https://tiles.openfreemap.org/styles/bright",
+        center: [138.25, 36.2],
+        zoom: 5,
+        attributionControl: true
+      });
+      map.addControl(new maplibregl.NavigationControl(), "top-left");
+      map.on("load", renderMapData);
+      map.on("click", (event) => {
+        if (pickingRecordIndex === null) return;
+        const record = records[pickingRecordIndex];
+        record.lat = Number(event.lngLat.lat.toFixed(6));
+        record.lon = Number(event.lngLat.lng.toFixed(6));
+        persistCoordinates();
+        pickingRecordIndex = null;
+        mapElement.classList.remove("picking");
+        mapStatus.textContent = `${record.name} の座標を記録しました。memo.mdに保存するには「memo.mdをダウンロード」を押してください。`;
+        renderMapData();
+      });
+      mapElement.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-reposition-index]");
+        if (!button) return;
+        event.stopPropagation();
+        beginLocationPick(Number(button.dataset.repositionIndex));
+      });
+    }
+    function beginLocationPick(index) {
+      pickingRecordIndex = index;
+      mapElement.classList.add("picking");
+      mapStatus.textContent = `${records[index].name} の場所を地図上でクリックしてください。`;
+      mapElement.querySelector(".maplibregl-popup-close-button")?.click();
+    }
+    document.querySelector("main").addEventListener("click", (event) => {
+      const pickButton = event.target.closest("[data-pick-index]");
+      if (pickButton) {
+        if (!map) ensureMap();
+        if (!map) return;
+        beginLocationPick(Number(pickButton.dataset.pickIndex));
+        return;
+      }
+      const button = event.target.closest("[data-index]");
+      if (!button) return;
+      const record = records[Number(button.dataset.index)];
+      viewerTitle.textContent = record.name;
+      viewerImage.src = `images/${record.image}`;
+      viewerImage.alt = record.name;
+      const fields = [
+        ["名前", record.name],
+        ["いつ", record.when || ""],
+        ["どこで", record.where || ""],
+        ["分類", record.classification || ""],
+        ["タグ", record.tags || ""],
+        ["メモ", record.memo || ""]
+      ];
+      viewerFields.innerHTML = fields.map(([label, value]) => `<div><dt>${label}</dt><dd>${highlightHtml(value)}</dd></div>`).join("");
       viewer.showModal();
     });
     viewer.addEventListener("click", (event) => {
       if (event.target === viewer) viewer.close();
     });
     viewer.addEventListener("close", () => { viewerImage.removeAttribute("src"); });
+
+    function loadMemoText(text, sourceLabel) {
+      try {
+        parseMemo(text);
+        mapStatus.textContent = `${sourceLabel}を読み込みました。`;
+        saveMemoButton.disabled = false;
+      } catch (error) {
+        mapStatus.textContent = error.message || "memo.mdを読み込めませんでした。";
+      }
+    }
+    fetch("memo.md", { cache: "no-store" })
+      .then((response) => { if (!response.ok) throw new Error("memo.mdが見つかりません。"); return response.text(); })
+      .then((text) => loadMemoText(text, "memo.md"))
+      .catch(() => {
+        mapStatus.textContent = location.protocol === "file:"
+          ? "ローカル表示では「memo.mdを読み込む」からファイルを選んでください。"
+          : "memo.mdを取得できません。ファイルを選んで読み込めます。";
+      });
+    memoFile.addEventListener("change", async () => {
+      const file = memoFile.files?.[0];
+      if (!file) return;
+      loadMemoText(await file.text(), file.name);
+      memoFile.value = "";
+    });
+
+    function buildMemoFromRecords() {
+      const categoryText = classifications.map(({ name, description }) => `- **分類名**：${name}\n  - どういうものか：${description}`).join("\n");
+      const recordText = records.map((record) => [
+        `### ${record.heading}`,
+        "",
+        `- **名前**：${record.name}`,
+        `- **いつ**：${record.when}`,
+        `- **どこで**：${record.where}`,
+        "- **緯度経度**：",
+        `- **分類**：${record.classification}`,
+        `- **タグ**：${record.tags}`,
+        `- **メモ**：${record.memo}`
+      ].join("\n")).join("\n\n");
+      return `# 資料アーカイブ メモ\n\n## 分類\n\n${categoryText}\n\n## 写真の記録\n\n${recordText}\n`;
+    }
+    function writeCoordinatesToMemo() {
+      const source = memoSource || buildMemoFromRecords();
+      const chunks = source.split(/(?=^###\s+)/m);
+      return chunks.map((chunk) => {
+        const heading = chunk.match(/^###\s+(.+)$/m)?.[1].trim();
+        const record = records.find((item) => item.heading === heading);
+        if (!record) return chunk;
+        const coordinates = record.lat === null || record.lon === null ? "" : `${record.lat.toFixed(6)}, ${record.lon.toFixed(6)}`;
+        const coordinateLine = `- **緯度経度**：${coordinates}`;
+        if (/^\s*-\s+\*\*緯度経度\*\*：.*$/m.test(chunk)) {
+          return chunk.replace(/^\s*-\s+\*\*緯度経度\*\*：.*$/m, coordinateLine);
+        }
+        if (/^\s*-\s+\*\*どこで\*\*：.*$/m.test(chunk)) {
+          return chunk.replace(/(^\s*-\s+\*\*どこで\*\*：.*(?:\r?\n|$))/m, `$1${coordinateLine}\n`);
+        }
+        return chunk.replace(/(^###\s+.+\r?\n)/, `$1\n${coordinateLine}\n`);
+      }).join("");
+    }
+    saveMemoButton.addEventListener("click", () => {
+      const blob = new Blob([writeCoordinatesToMemo()], { type: "text/markdown;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "memo.md";
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      mapStatus.textContent = "更新したmemo.mdをダウンロードしました。元のmemo.mdと置き換えてください。";
+    });
   </script>
 </body>
 </html>
